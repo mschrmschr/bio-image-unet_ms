@@ -11,11 +11,16 @@ import torch.optim as optim
 from torch.utils.data import DataLoader, random_split
 from tqdm import tqdm
 
-from .losses import *
+from .losses import (BCEDiceLoss, BCE_TverskyLoss, ClampedFocalTverskyLoss, FocalTverskyLoss, TverskyLoss,
+                     logcoshTverskyLoss)
 from .predict import Predict
 from .unet import Unet
-from .attention_unet import AttentionUnet
 from ..utils import init_weights, get_device
+
+# loss_function names -> classes; loss_params are passed positionally, loss_kwargs by name
+LOSSES = {'BCEDice': BCEDiceLoss, 'Tversky': TverskyLoss, 'logcoshTversky': logcoshTverskyLoss,
+          'FocalTversky': FocalTverskyLoss, 'ClampedFocalTversky': ClampedFocalTverskyLoss,
+          'BCE_Tversky': BCE_TverskyLoss}
 
 
 class Trainer:
@@ -53,9 +58,13 @@ class Trainer:
     load_weights : str, optional
         If not None, network state is loaded before training
     loss_function : str
-        Loss function ('BCEDice', 'Tversky' or 'logcoshTversky')
-    loss_params : Tuple[float, float]
-        Parameter of loss function, depends on chosen loss function
+        Loss function ('BCEDice', 'Tversky', 'logcoshTversky', 'FocalTversky', 'ClampedFocalTversky' or
+        'BCE_Tversky'; see losses.py)
+    loss_params : tuple
+        Positional parameters of the loss function, depends on chosen loss function
+    loss_kwargs : dict, optional
+        Keyword parameters of the loss function, e.g. {'corrected_smooth': True} for 'BCEDice' or
+        {'pos_weight': 20, 'svls_sigma': 1.0} for 'BCE_Tversky'
     device : torch.device or str, optional
         Device to run the pytorch model on, defaults to 'auto', which selects CUDA or MPS if available.
     seed : int, optional
@@ -70,7 +79,7 @@ class Trainer:
     def __init__(self, dataset, num_epochs, network=Unet, batch_size=4, lr=1e-3, in_channels=1, out_channels=1,
                  channel_weights=None, n_filter=64, dilation=1, val_split=0.2, save_dir='./', save_name='model.pt',
                  save_iter=False, load_weights=False, loss_function='BCEDice', loss_params=(0.5, 0.5),
-                 device: Union[torch.device, str] = 'auto', seed=None, deterministic=False):
+                 device: Union[torch.device, str] = 'auto', seed=None, deterministic=False, loss_kwargs=None):
 
         self.seed = seed
         self.deterministic = deterministic
@@ -126,14 +135,10 @@ class Trainer:
         else:
             self.train_loader = DataLoader(train_data, batch_size=self.batch_size, pin_memory=True, drop_last=True)
         self.val_loader = DataLoader(val_data, batch_size=self.batch_size, pin_memory=True, drop_last=True)
-        if loss_function == 'BCEDice':
-            self.criterion = BCEDiceLoss(loss_params[0], loss_params[1])
-        elif loss_function == 'Tversky':
-            self.criterion = TverskyLoss(loss_params[0], loss_params[1])
-        elif loss_function == 'logcoshTversky':
-            self.criterion = logcoshTverskyLoss(loss_params[0], loss_params[1])
-        else:
-            raise ValueError(f'Loss "{loss_function}" not defined!')
+        if loss_function not in LOSSES:
+            raise ValueError(f'Loss "{loss_function}" not defined! One of {sorted(LOSSES)}')
+        self.loss_kwargs = dict(loss_kwargs or {})
+        self.criterion = LOSSES[loss_function](*loss_params, **self.loss_kwargs)
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=self.lr)
         self.scheduler = optim.lr_scheduler.ReduceLROnPlateau(self.optimizer, mode='min', patience=4, factor=0.1)
         self.save_dir = save_dir
@@ -143,6 +148,7 @@ class Trainer:
                        'lr': self.lr,
                        'loss_function': self.loss_function,
                        'loss_params': self.loss_params,
+                       'loss_kwargs': self.loss_kwargs,
                        'n_filter': self.n_filter,
                        'dilation': dilation, 'batch_size': self.batch_size,
                        'augmentation': self.data.aug_factor,
