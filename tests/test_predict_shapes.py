@@ -181,7 +181,7 @@ class TestOutOfMemoryBackoff:
         def fake(self, *args, **kwargs):
             attempts.append((tuple(self.patch_size), int(self.batch_size)))
             if len(attempts) <= fail_times:
-                raise torch.OutOfMemoryError('CUDA out of memory. Tried to allocate 20.00 GiB')
+                raise torch.cuda.OutOfMemoryError('CUDA out of memory. Tried to allocate 20.00 GiB')
             return original(self, *args, **kwargs)
 
         monkeypatch.setattr(cls, '_Predict__predict', fake)
@@ -198,7 +198,7 @@ class TestOutOfMemoryBackoff:
     def test_every_attempt_asks_for_less(self, ckpt_2d, monkeypatch):
         """Halving the patch alone buys back a larger batch, so the batch stays pinned."""
         attempts = self._trace(monkeypatch, Predict2D, fail_times=99)
-        with pytest.raises(torch.OutOfMemoryError):
+        with pytest.raises(torch.cuda.OutOfMemoryError):
             predict_2d(np.random.rand(2, 1024, 1024).astype('float32'), ckpt_2d,
                        max_patch_size=(512, 512), batch_size=8)
         assert len(attempts) >= 3
@@ -208,7 +208,7 @@ class TestOutOfMemoryBackoff:
     def test_gives_up_once_nothing_is_left_to_shrink(self, ckpt_2d, monkeypatch):
         """At the patch floor with a batch of 1, re-raise instead of retrying identically."""
         attempts = self._trace(monkeypatch, Predict2D, fail_times=99)
-        with pytest.raises(torch.OutOfMemoryError):
+        with pytest.raises(torch.cuda.OutOfMemoryError):
             predict_2d(np.random.rand(2, 64, 64).astype('float32'), ckpt_2d,
                        max_patch_size=(64, 64), batch_size=1)
         assert len(attempts) == 1, 'nothing could be given up, so there was nothing to retry'
@@ -223,7 +223,7 @@ class TestOutOfMemoryBackoff:
 
     def test_three_dimensional_ladder_also_descends(self, ckpt_3d, monkeypatch):
         attempts = self._trace(monkeypatch, Predict3D, fail_times=99)
-        with pytest.raises(torch.OutOfMemoryError):
+        with pytest.raises(torch.cuda.OutOfMemoryError):
             predict_3d(np.random.rand(2, 64, 512, 512).astype('float32'), ckpt_3d,
                        max_patch_size=(32, 256, 256), batch_size=4)
         assert len(attempts) >= 2

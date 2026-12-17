@@ -202,7 +202,7 @@ class Predict:
                 self.batch_size = min(self.batch_size, batch_cap)
             try:
                 return self.__predict(patches, progress_notifier)
-            except (torch.OutOfMemoryError, RuntimeError) as exc:
+            except (torch.cuda.OutOfMemoryError, RuntimeError) as exc:
                 if 'out of memory' not in str(exc).lower() or attempt == 3:
                     raise
                 shrink_patch = self.batch_size <= 1
