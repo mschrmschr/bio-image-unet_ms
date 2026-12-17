@@ -75,6 +75,8 @@ def get_device(print_device=False):
     return device
 
 
-def init_weights(m):
+def init_weights(m, a=0.0):
+    """He (Kaiming-normal) initialization of Conv2d weights. `a` = negative slope for the gain (default 0,
+    as before); 0.1 matches the LeakyReLU(0.1) activations of the networks in unet/."""
     if isinstance(m, nn.Conv2d):
-        nn.init.kaiming_normal_(m.weight, nonlinearity='leaky_relu')  # He initialization
+        nn.init.kaiming_normal_(m.weight, a=a, nonlinearity='leaky_relu')  # He initialization
