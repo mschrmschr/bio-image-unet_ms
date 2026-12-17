@@ -7,8 +7,11 @@ import torch
 from ..progress import ProgressNotifier
 from .unet import Unet
 from .unet_v0 import Unet_v0
+from .unet_v0_leaky import Unet_v0_leaky, network_from_state_dict
 from .attention_unet import AttentionUnet
 from ..utils import save_as_tif, get_device
+
+_NETWORKS = {'Unet': Unet, 'AttentionUnet': AttentionUnet, 'Unet_v0': Unet_v0, 'Unet_v0_leaky': Unet_v0_leaky}
 
 
 class Predict:
@@ -28,8 +31,10 @@ class Predict:
         path for result
     model_params : str
         path of u-net parameters (.pt file)
-    network
-        Network class
+    network : str, class or None
+        Network class, or its name ('Unet', 'AttentionUnet', 'Unet_v0', 'Unet_v0_leaky'), or 'auto' to
+        take it from the checkpoint's weights (see `network_from_state_dict`). None = the name stored in the
+        checkpoint under 'network', else 'auto'.
     resize_dim
         Image dimensions for resizing for prediction
     invert : bool
@@ -84,22 +89,26 @@ class Predict:
         # (optimizer state, config dicts), so state it rather than rely on the default.
         self.model_params = torch.load(model_params, map_location=self.device, weights_only=False)
         if network is None:
-            if 'network' in self.model_params.keys():
-                network = self.model_params['network']
-            else:
-                raise ValueError('network is not defined')
-        if network == 'Unet':
-            network = Unet
-        elif network == 'AttentionUnet':
-            network = AttentionUnet
-        elif network == 'Unet_v0':
-            network = Unet_v0
-            if 'in_channels' not in self.model_params.keys():
-                self.model_params['in_channels'] = 1
-                self.model_params['out_channels'] = 1
+            network = self.model_params.get('network', 'auto')
+        if network == 'auto':
+            network = network_from_state_dict(self.model_params['state_dict'])
+        elif isinstance(network, str):
+            if network not in _NETWORKS:
+                raise ValueError(f'network {network!r} unknown; one of {sorted(_NETWORKS)} or "auto"')
+            network = _NETWORKS[network]
+        # checkpoints of single-channel models do not always record their channel counts
+        self.model_params.setdefault('in_channels', 1)
+        self.model_params.setdefault('out_channels', 1)
         self.model = network(n_filter=self.model_params['n_filter'], in_channels=self.model_params['in_channels'],
                              out_channels=self.model_params['out_channels']).to(self.device)
-        self.model.load_state_dict(self.model_params['state_dict'])
+        try:
+            self.model.load_state_dict(self.model_params['state_dict'])
+        except RuntimeError as e:
+            found = network_from_state_dict(self.model_params['state_dict'])
+            if found is network:
+                raise
+            raise RuntimeError(f'{model_params} holds a {found.__name__}, not a {network.__name__}: pass '
+                               f'network={found.__name__!r} or network="auto"') from e
         self.model.eval()
         result_patches = self.__predict(patches, progress_notifier)
         del patches, self.model

@@ -22,6 +22,8 @@ ENTRY_POINTS = ('DataProcess', 'Trainer', 'Predict')
 
 NETWORKS = (('bio_image_unet.unet', 'Unet'),
             ('bio_image_unet.unet', 'AttentionUnet'),
+            ('bio_image_unet.unet', 'Unet_v0'),
+            ('bio_image_unet.unet', 'Unet_v0_leaky'),
             ('bio_image_unet.unet3d', 'UNet3D'),
             ('bio_image_unet.siam_unet', 'Siam_UNet'),
             ('bio_image_unet.multi_output_unet', 'MultiOutputUnet'),
