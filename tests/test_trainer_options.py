@@ -147,3 +147,18 @@ def test_mixed_precision_on_cuda(tmp_path, dataset):
     t.start()
     ckpt = torch.load(tmp_path / 'save' / 'model.pt', weights_only=False)
     assert ckpt['scaler'] is not None and ckpt['training_settings']['mixed_precision'] is True
+
+
+@pytest.mark.parametrize('save_iter, expected', [(True, ['model_epoch_0.pt', 'model_epoch_1.pt', 'model_epoch_2.pt']),
+                                                 ('improved', ['model_epoch_0.pt', 'model_epoch_2.pt']),
+                                                 (False, [])])
+def test_save_iter(tmp_path, dataset, save_iter, expected):
+    t = _trainer(tmp_path, dataset, num_epochs=3, save_iter=save_iter)
+    _fake_losses(t, [1.0, 1.2, 0.8])  # epoch 1 does not improve
+    t.start()
+    assert sorted(f for f in os.listdir(tmp_path / 'save') if f.startswith('model_epoch')) == expected
+
+
+def test_save_iter_rejects_other_values(tmp_path, dataset):
+    with pytest.raises(ValueError, match='save_iter'):
+        _trainer(tmp_path, dataset, save_iter='always')

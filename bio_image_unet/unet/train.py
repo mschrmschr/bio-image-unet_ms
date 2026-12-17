@@ -71,8 +71,10 @@ class Trainer:
         Path of directory to save trained networks
     save_name : str
         Base name for saving trained networks
-    save_iter : bool
-        If True, network state is save after each epoch
+    save_iter : bool or 'improved'
+        If True, network state is saved after each epoch (model_epoch_<N>.pt); 'improved': only after epochs
+        that lowered the validation loss (every such file is a valid resume point, at a fraction of the disk
+        space)
     load_weights : str, optional
         If not None, network state is loaded before training
     loss_function : str
@@ -152,6 +154,8 @@ class Trainer:
                              'continues the old schedule, the other starts a new one')
         if deterministic and cudnn_benchmark:
             raise ValueError('deterministic=True needs cudnn_benchmark off')
+        if save_iter not in (False, True, 'improved'):
+            raise ValueError(f"save_iter must be False, True or 'improved', got {save_iter!r}")
 
         self.seed = seed
         self.deterministic = deterministic
@@ -458,15 +462,19 @@ class Trainer:
                                'training_time_s': self._elapsed_time_s()})
             if improved:
                 torch.save(self.state, self.save_dir + '/' + self.save_name)
-            if self.save_iter:
-                torch.save(self.state, self.save_dir + '/' + f'model_epoch_{epoch}.pt')
+            epoch_path = self.save_dir + '/' + f'model_epoch_{epoch}.pt'
+            if self.save_iter == 'improved':
+                if improved:
+                    torch.save(self.state, epoch_path)
+            elif self.save_iter:
+                torch.save(self.state, epoch_path)
             self._write_status(epoch=epoch, phase='epoch_complete', loss=train_loss, val_loss=val_loss,
                                epoch_time_s=epoch_time, lr=current_lr, epochs_no_improve=epochs_no_improve)
 
             if test_data_path is not None:
                 print('\nPredicting test data...')
                 # this epoch's own weights when save_iter wrote them, else the best model so far
-                model_path = self.save_dir + '/' + (f'model_epoch_{epoch}.pt' if self.save_iter else self.save_name)
+                model_path = epoch_path if os.path.isfile(epoch_path) else self.save_dir + '/' + self.save_name
                 files = glob.glob(test_data_path + '*.tif')
                 for i, file in enumerate(files):
                     img = tifffile.imread(file)
