@@ -27,6 +27,11 @@ def _compose_seed(seed):
     return {'seed': seed}
 
 
+def _channels_first(tile):
+    """(H, W, C) -> (C, H, W); a 2D tile is returned unchanged."""
+    return np.ascontiguousarray(np.moveaxis(tile, -1, 0)) if tile.ndim == 3 else tile
+
+
 class DataProcess(Dataset):
     """
     Class for training data generation (processing, splitting, augmentation)
@@ -281,8 +286,9 @@ class DataProcess(Dataset):
             image_0 = tifffile.imread(self.aug_image_path + midname).astype('float32') / 255
             mask_0 = tifffile.imread(self.aug_mask_path + midname).astype('float32') / 255
         else:
-            image_0 = tifffile.imread(self.split_image_path + midname).astype('float32') / 255
-            mask_0 = tifffile.imread(self.split_image_path + midname).astype('float32') / 255
+            # split tiles are stored channel-last (H, W, C); augmented tiles channel-first, as the Trainer expects
+            image_0 = _channels_first(tifffile.imread(self.split_image_path + midname)).astype('float32') / 255
+            mask_0 = _channels_first(tifffile.imread(self.split_mask_path + midname)).astype('float32') / 255
         image = torch.from_numpy(image_0)
         mask = torch.from_numpy(mask_0)
         del image_0, mask_0

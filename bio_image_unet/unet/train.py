@@ -156,18 +156,24 @@ class Trainer:
             self.state = torch.load(self.save_dir + '/' + self.save_name)
             self.model.load_state_dict(self.state['state_dict'])
 
+    def _loss(self, y_logits, y_i):
+        """Weighted mean over output channels of the loss of each channel, over the whole batch."""
+        weights = self.channel_weights
+        return sum(self.criterion(y_logits[:, ch], y_i[:, ch]) * weights[ch]
+                   for ch in range(self.out_channels)) / sum(weights)
+
     def __iterate(self, epoch, mode):
         if mode == 'train':
+            self.model.train()
             print('\nStarting training epoch %s ...' % epoch)
             for i, batch_i in tqdm(enumerate(self.train_loader), total=len(self.train_loader), unit='batch'):
                 x_i = batch_i['image'].view(self.batch_size, self.in_channels, self.dim[0], self.dim[1]).to(self.device)
-                y_i = batch_i['mask'].view(self.batch_size, self.out_channels, self.dim[0], self.dim[0]).to(self.device)
+                y_i = batch_i['mask'].view(self.batch_size, self.out_channels, self.dim[0], self.dim[1]).to(self.device)
                 # Forward pass: Compute predicted y by passing x to the model
                 y_pred, y_logits = self.model(x_i)
 
                 # Compute loss
-                loss = sum([self.criterion(y_logits[ch], y_i[ch]) * self.channel_weights[j] for j, ch in
-                            enumerate(range(self.out_channels))]) / sum(self.channel_weights)
+                loss = self._loss(y_logits, y_i)
 
                 # Zero gradients, perform a backward pass, and update the weights.
                 self.optimizer.zero_grad()
@@ -175,6 +181,7 @@ class Trainer:
                 self.optimizer.step()
 
         elif mode == 'val':
+            self.model.eval()
             loss_list = []
             print('\nStarting validation epoch %s ...' % epoch)
             with torch.no_grad():
@@ -184,9 +191,8 @@ class Trainer:
                     # Forward pass: Compute predicted y by passing x to the model
                     y_pred, y_logits = self.model(x_i)
                     # Compute loss
-                    loss = sum([self.criterion(y_logits[ch], y_i[ch]) * self.channel_weights[j] for j, ch in
-                                enumerate(range(self.out_channels))]) / sum(self.channel_weights)
-                loss_list.append(loss.detach())
+                    loss = self._loss(y_logits, y_i)
+                    loss_list.append(loss.detach())
             val_loss = torch.stack(loss_list).mean()
             return val_loss
 
@@ -225,10 +231,12 @@ class Trainer:
 
             if test_data_path is not None:
                 print('\nPredicting test data...')
+                # this epoch's own weights when save_iter wrote them, else the best model so far
+                model_path = self.save_dir + '/' + (f'model_epoch_{epoch}.pt' if self.save_iter else self.save_name)
                 files = glob.glob(test_data_path + '*.tif')
                 for i, file in enumerate(files):
                     img = tifffile.imread(file)
                     Predict(img, result_path + os.path.basename(file) + f'epoch_{epoch}.tif',
-                            self.save_dir + '/' + f'model_epoch_{epoch}.pt', self.network, resize_dim=test_resize_dim,
+                            model_path, self.network, resize_dim=test_resize_dim,
                             invert=False, show_progress=False)
 
