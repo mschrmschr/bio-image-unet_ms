@@ -14,7 +14,7 @@ import numpy as np
 import tifffile
 import torch
 import torch.optim as optim
-from torch.utils.data import DataLoader, random_split
+from torch.utils.data import DataLoader, Subset, random_split
 from tqdm import tqdm
 
 from .losses import (BCEDiceLoss, BCE_TverskyLoss, ClampedFocalTverskyLoss, FocalTverskyLoss, TverskyLoss,
@@ -65,7 +65,8 @@ class Trainer:
     n_filter : int
         Number of convolutional filters in first layer
     val_split : float
-        Validation split (ignored when the dataset holds out its own validation tiles, see DataProcess)
+        Validation split (ignored when the dataset holds out its own validation tiles: `dataset.val_indices`,
+        see DataProcess(holdout_val=True))
     save_dir : str
         Path of directory to save trained networks
     save_name : str
@@ -213,10 +214,17 @@ class Trainer:
 
         # split training and validation data
         self.dim = dataset.dim_out
-        num_val = int(len(dataset) * val_split)
-        num_train = len(dataset) - num_val
-        split_kwargs = {} if split_seed is None else {'generator': torch.Generator().manual_seed(split_seed)}
-        train_data, val_data = random_split(dataset, [num_train, num_val], **split_kwargs)
+        held_out = getattr(dataset, 'val_indices', None)
+        if held_out is not None:
+            # validation tiles held out by the dataset before augmentation (DataProcess(holdout_val=True))
+            val_set = set(held_out)
+            train_data = Subset(dataset, [i for i in range(len(dataset)) if i not in val_set])
+            val_data = Subset(dataset, list(held_out))
+        else:
+            num_val = int(len(dataset) * val_split)
+            num_train = len(dataset) - num_val
+            split_kwargs = {} if split_seed is None else {'generator': torch.Generator().manual_seed(split_seed)}
+            train_data, val_data = random_split(dataset, [num_train, num_val], **split_kwargs)
         self._check_split_sizes(len(train_data), len(val_data), val_drop_last)
 
         loader_kwargs = {'batch_size': self.batch_size, 'pin_memory': True, 'num_workers': num_workers}
@@ -266,7 +274,13 @@ class Trainer:
                        'shiftscalerotate': self.data.shiftscalerotate,
                        'in_channels': in_channels, 'out_channels': out_channels,
                        'seed': self.seed,
-                       'network': self.network.__name__}
+                       'network': self.network.__name__,
+                       # how the images were preprocessed; Predict applies the same CLAHE
+                       'preprocess': {'clip_threshold': getattr(self.data, 'clip_threshold', None),
+                                      'use_clahe': bool(getattr(self.data, 'use_clahe', False)),
+                                      'clahe_kernel_size': getattr(self.data, 'clahe_kernel_size', None),
+                                      'clahe_clip_limit': getattr(self.data, 'clahe_clip_limit', None)},
+                       'holdout_val': held_out is not None}
         settings = {'split_seed': split_seed, 'patience': patience, 'mixed_precision': self.use_amp,
                     'weight_decay': weight_decay, 'grad_clip_norm': grad_clip_norm,
                     'scheduler_patience': scheduler_patience, 'scheduler_factor': scheduler_factor,
