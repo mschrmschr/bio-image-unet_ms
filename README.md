@@ -16,7 +16,8 @@ Import package with ``import bio_image_unet``
 [iPython Notebook for getting started with Siam U-Net](https://github.com/danihae/bio-image-unet/blob/master/using_siam_unet.ipynb)
 
 ## Optional training features (2D U-Net, `bio_image_unet.unet`)
-All are off by default; see the docstrings of `DataProcess`, `Trainer` and `Predict` for details.
+All are off by default. Full reference with examples: [docs/training_options.md](docs/training_options.md);
+what changed, including bug fixes that change training results: [CHANGELOG.md](CHANGELOG.md).
 
 ```python
 from bio_image_unet.unet import DataProcess, Trainer, Predict
