@@ -63,7 +63,7 @@ class DataProcess(Dataset):
     out_channels : int
         Number of output channels of training data
     dilate_mask
-        Radius of binary dilation of masks [-2, -1, 0, 1, 2]
+        Radius of binary dilation of masks [-2, -1, 0, 1, 2]; negative values erode
     dilate_kernel : str
         Dilation kernel ('disk' or 'square')
     add_tile : int
@@ -248,10 +248,10 @@ class DataProcess(Dataset):
                     kernel = morphology.square
                 else:
                     raise ValueError(f'Dilate kernel {self.dilate_kernel} unknown!')
-                if self.dilate_mask > 0 and self.dilate_mask:
-                    ch_j = morphology.erosion(ch_j, kernel(self.dilate_mask))
+                if self.dilate_mask > 0:
+                    ch_j = morphology.dilation(ch_j, kernel(self.dilate_mask))
                 elif self.dilate_mask < 0:
-                    ch_j = morphology.dilation(ch_j, kernel(-self.dilate_mask))
+                    ch_j = morphology.erosion(ch_j, kernel(-self.dilate_mask))
                 if self.invert:
                     ch_j = 255 - ch_j
                 mask_i[j] = ch_j
@@ -370,8 +370,9 @@ class DataProcess(Dataset):
 
     def __augment(self, p=0.8):
         # optional transforms are added only when switched on, so the default pipeline is unchanged
-        transforms = [
-            RandomRotate90(p=1.0),
+        # 90-degree rotations would swap height and width of non-square tiles
+        transforms = [RandomRotate90(p=1.0)] if self.dim_out[0] == self.dim_out[1] else []
+        transforms += [
             ShiftScaleRotate(self.shiftscalerotate[0], self.shiftscalerotate[1], self.shiftscalerotate[2]),
         ]
         if self.aug_flip:

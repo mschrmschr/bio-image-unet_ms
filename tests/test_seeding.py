@@ -81,13 +81,15 @@ def test_trainer_seed_reproduces_weights_and_batch_order(tmp_path):
     assert torch.equal(batch_a['mask'], batch_b['mask'])
 
 
-def test_trainer_without_seed_keeps_default_dataloader_behavior(tmp_path):
+def test_trainer_without_seed_shuffles_without_a_fixed_generator(tmp_path):
+    # training data are always shuffled; only the seed makes the order reproducible
     dataset = _build_dataset(tmp_path, 'data_f', seed=1)
     trainer = Trainer(dataset, num_epochs=1, network=Unet, batch_size=2, n_filter=4,
                       save_dir=str(tmp_path / 'save_noseed'))
 
-    assert isinstance(trainer.train_loader.sampler, SequentialSampler)
+    assert isinstance(trainer.train_loader.sampler, RandomSampler)
     assert trainer.train_loader.generator is None
+    assert isinstance(trainer.val_loader.sampler, SequentialSampler)
 
 
 def test_trainer_seed_enables_shuffle_with_seeded_generator(tmp_path):

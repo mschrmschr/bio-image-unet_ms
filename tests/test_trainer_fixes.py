@@ -6,7 +6,10 @@ Each test pins one behaviour that was wrong before:
 - the validation loss kept only the last batch;
 - training never switched the model between train() and eval();
 - the training mask was reshaped with dim_out[0] twice (non-square tiles failed);
-- without augmentation the dataset returned the image tile as the mask.
+- without augmentation the dataset returned the image tile as the mask;
+- dilate_mask > 0 eroded the mask (and < 0 dilated it);
+- augmentation rotated non-square tiles by 90 degrees (height and width swapped);
+- the training data were shuffled only when a seed was set (tested in test_seeding.py).
 """
 import numpy as np
 import tifffile
@@ -26,8 +29,8 @@ def _source(tmp_path, n=3, shape=(64, 64), seed=0):
     return str(img_dir) + '/', str(mask_dir) + '/'
 
 
-def _dataset(tmp_path, dim_out=(32, 32), aug_factor=2, **kw):
-    return DataProcess(_source(tmp_path, **kw), dim_out=dim_out, aug_factor=aug_factor,
+def _dataset(tmp_path, dim_out=(32, 32), aug_factor=2, dilate_mask=0, **kw):
+    return DataProcess(_source(tmp_path, **kw), dim_out=dim_out, aug_factor=aug_factor, dilate_mask=dilate_mask,
                        data_path=str(tmp_path / 'data'))
 
 
@@ -97,3 +100,23 @@ def test_test_prediction_without_save_iter(tmp_path):
     trainer = _trainer(tmp_path, dataset, save_name='model.pt')
     trainer.start(test_data_path=str(test_dir) + '/', result_path=str(result_dir) + '/', test_resize_dim=(32, 32))
     assert len(list(result_dir.glob('*.tif'))) == 1
+
+
+def _foreground(tmp_path, dilate_mask):
+    tmp_path.mkdir()
+    dataset = _dataset(tmp_path, aug_factor=None, dilate_mask=dilate_mask)
+    return sum(float(dataset[i]['mask'].sum()) for i in range(len(dataset)))
+
+
+def test_positive_dilate_mask_grows_the_mask(tmp_path):
+    as_drawn = _foreground(tmp_path / 'a', 0)
+    assert _foreground(tmp_path / 'b', 1) > as_drawn > _foreground(tmp_path / 'c', -1)
+
+
+def test_non_square_tiles_keep_their_shape_with_augmentation(tmp_path):
+    dataset = _dataset(tmp_path, dim_out=(32, 48), shape=(64, 96), aug_factor=3)
+    assert len(dataset) > 0
+    for i in range(len(dataset)):
+        sample = dataset[i]
+        assert sample['image'].shape == sample['mask'].shape == (1, 32, 48)
+

@@ -241,7 +241,7 @@ class Trainer:
             self.train_loader = DataLoader(train_data, drop_last=True, shuffle=True, generator=generator,
                                            **loader_kwargs)
         else:
-            self.train_loader = DataLoader(train_data, drop_last=True, **loader_kwargs)
+            self.train_loader = DataLoader(train_data, drop_last=True, shuffle=True, **loader_kwargs)
         self.val_loader = DataLoader(val_data, drop_last=val_drop_last, **loader_kwargs)
 
         if loss_function not in LOSSES:
