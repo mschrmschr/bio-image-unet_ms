@@ -1,5 +1,6 @@
 from torch import nn
 
+from .unet import pad_to_multiple
 from .unet_v0 import Unet_v0
 
 
@@ -24,15 +25,23 @@ class Unet_v0_leaky(Unet_v0):
         Number of convolutional filters in the first level
     in_channels, out_channels, dilation
         Accepted for the common network interface; only 1 is supported.
+    auto_pad : bool
+        As in `Unet`: pad inputs to a multiple of 16 and crop the output back (default False).
     """
 
-    def __init__(self, n_filter=32, in_channels=1, out_channels=1, dilation=1, **kwargs):
+    def __init__(self, n_filter=32, in_channels=1, out_channels=1, dilation=1, auto_pad=False, **kwargs):
         if (in_channels, out_channels, dilation) != (1, 1, 1):
             raise ValueError(f'Unet_v0_leaky supports in_channels=1, out_channels=1, dilation=1 only, got '
                              f'{in_channels}, {out_channels}, {dilation}')
         super().__init__(n_filter=n_filter)
+        self.auto_pad = auto_pad
         self.decode9 = self.conv(n_filter, n_filter)
         self.final = nn.Sequential(nn.Conv2d(n_filter, 1, kernel_size=1, padding=0))
+
+    def forward(self, x):
+        if self.auto_pad:
+            return pad_to_multiple(super().forward, x)
+        return super().forward(x)
 
     def conv(self, in_channels, out_channels, kernel_size=3, dropout=0.0):
         return nn.Sequential(

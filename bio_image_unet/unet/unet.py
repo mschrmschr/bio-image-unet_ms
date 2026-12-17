@@ -1,5 +1,17 @@
 import torch
+import torch.nn.functional as F
 from torch import nn
+
+
+def pad_to_multiple(forward, x, multiple=16):
+    """forward(x) on x zero-padded (bottom/right) to a multiple of `multiple` in height and width, with both
+    outputs (probabilities, logits) cropped back to the input size."""
+    H, W = x.shape[-2:]
+    pad_h, pad_w = (multiple - H % multiple) % multiple, (multiple - W % multiple) % multiple
+    if not (pad_h or pad_w):
+        return forward(x)
+    probs, logits = forward(F.pad(x, (0, pad_w, 0, pad_h)))
+    return probs[..., :H, :W], logits[..., :H, :W]
 
 
 class Unet(nn.Module):
@@ -12,10 +24,14 @@ class Unet(nn.Module):
     ----------
     n_filter : int
         Number of convolutional filters (commonly 16, 32, or 64)
+    auto_pad : bool
+        If True, inputs whose height or width is not a multiple of 16 are zero-padded (bottom/right) and the
+        output is cropped back to the input size. Default False: such inputs fail at a skip connection.
     """
-    def __init__(self, in_channels=1, out_channels=1, n_filter=32, dilation=1):
+    def __init__(self, in_channels=1, out_channels=1, n_filter=32, dilation=1, auto_pad=False):
 
         super().__init__()
+        self.auto_pad = auto_pad
         # encode
         self.encode1 = self.conv(in_channels=in_channels, out_channels=n_filter, dilation=dilation)
         self.encode2 = self.conv(n_filter, n_filter, dilation=dilation)
@@ -67,6 +83,11 @@ class Unet(nn.Module):
             raise ValueError('concatenation failed: wrong dimensions')
 
     def forward(self, x):
+        if self.auto_pad:
+            return pad_to_multiple(self._forward, x)
+        return self._forward(x)
+
+    def _forward(self, x):
 
         e1 = self.encode1(x)
         e2 = self.encode2(e1)

@@ -109,3 +109,18 @@ def test_predict_names_the_layout_when_the_network_is_wrong(tmp_path):
     with pytest.raises(RuntimeError, match='Unet_v0_leaky'):
         Predict(img, str(tmp_path / 'out.tif'), _legacy_checkpoint(tmp_path), network='Unet',
                 resize_dim=(32, 32), show_progress=False, device='cpu')
+
+
+@pytest.mark.parametrize('cls', [Unet, Unet_v0_leaky])
+def test_auto_pad(cls):
+    torch.manual_seed(0)
+    model = _randomised(cls(n_filter=4, auto_pad=True))
+    x = torch.rand(1, 1, 40, 52, generator=torch.Generator().manual_seed(3))
+    with torch.no_grad():
+        probs, logits = model(x)
+        assert probs.shape == logits.shape == (1, 1, 40, 52)
+        model.auto_pad = False
+        padded = torch.nn.functional.pad(x, (0, 12, 0, 8))
+        assert torch.equal(model(padded)[1][..., :40, :52], logits)  # = padding by hand
+        with pytest.raises((RuntimeError, ValueError)):
+            model(x)  # without auto_pad a non-multiple of 16 fails
