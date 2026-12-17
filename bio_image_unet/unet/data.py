@@ -7,10 +7,24 @@ from albumentations import (
     ShiftScaleRotate, Blur, MultiplicativeNoise,
     RandomBrightnessContrast, Compose, RandomRotate90)
 
+import inspect
+
 import numpy as np
 import tifffile
 import torch
 from torch.utils.data import Dataset
+
+
+def _compose_seed(seed):
+    """Keyword arguments that seed an albumentations Compose.
+
+    From albumentations 1.4.x on, every transform draws from its own generators, which only
+    Compose(seed=...) sets; seeding Python's and numpy's global generators no longer reaches them.
+    Older versions have no `seed` argument and draw from the global generators instead.
+    """
+    if seed is None or 'seed' not in inspect.signature(Compose.__init__).parameters:
+        return {}
+    return {'seed': seed}
 
 
 class DataProcess(Dataset):
@@ -233,7 +247,7 @@ class DataProcess(Dataset):
             Blur(blur_limit=self.blur_limit, always_apply=False, p=0.2),
             MultiplicativeNoise(multiplier=self.noise_lims, elementwise=True, p=0.3),
         ],
-            p=p)
+            p=p, **_compose_seed(self.seed))
 
         patches_image = glob.glob(self.split_image_path + '*.tif')
         patches_mask = glob.glob(self.split_mask_path + '*.tif')
