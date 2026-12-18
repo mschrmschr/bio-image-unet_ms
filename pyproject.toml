@@ -8,7 +8,7 @@ description = "Implementations of U-Net, Siam U-Net, U-Net++ and 3D U-Net for bi
 authors = ["Daniel Haertter", "Yuxi Long"]
 readme = "README.md"
 license = "MIT"
-repository = "https://github.com/danihae/bio-image-unet"
+repository = "https://github.com/mschrmschr/bio-image-unet_ms"
 
 [tool.poetry.dependencies]
 python = "^3.8"
