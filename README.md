@@ -1,19 +1,36 @@
-# Bio Image U-Net
+# Bio Image U-Net (fork with training fixes and options)
 
-Implementations of U-Net, Siam U-Net and 3D U-Net for biological image segmentation
+Implementations of U-Net, Siam U-Net and 3D U-Net for biological image segmentation.
 
+> **This is a fork.** It is adapted from the original
+> [bio-image-unet](https://github.com/danihae/bio-image-unet) by Daniel Härtter and Yuxi Long. All credit for the
+> package design and the network implementations goes to the original authors; the original MIT licence and
+> copyright notice are kept in [LICENSE](LICENSE). This fork is not maintained by or affiliated with the original
+> authors; please report problems with the changes below here, not upstream.
+>
+> **What differs from the original:** bug fixes in the 2D U-Net training (some of them change training results)
+> and optional, off-by-default training features, plus a PyTorch compatibility fix for out-of-memory handling in
+> the multi-output U-Nets. Everything is listed in [CHANGELOG.md](CHANGELOG.md). The Siam U-Net and 3D U-Net code is
+> unchanged.
+>
+> If you use this code, please cite the original bio-image-unet repository and its authors.
 
 ## Installation
-### PyPI
-``pip install bio-image-unet``
-### GitHub
-``pip install git+https://github.com/danihae/bio-image-unet``
+### This fork
+``pip install git+https://github.com/mschrmschr/bio-image-unet_ms``
+
+The package and import name stay `bio-image-unet` / `bio_image_unet`, so this fork replaces an installed original
+version in the same environment.
+### Original package
+``pip install bio-image-unet`` (PyPI) or ``pip install git+https://github.com/danihae/bio-image-unet`` installs the
+original without the changes of this fork.
 
 ## Usage example
 Import package with ``import bio_image_unet``
 
-[iPython Notebook for getting started with U-Net](https://github.com/danihae/bio-image-unet/blob/master/using_unet.ipynb) \
-[iPython Notebook for getting started with Siam U-Net](https://github.com/danihae/bio-image-unet/blob/master/using_siam_unet.ipynb)
+Getting-started notebooks, unchanged from the original repository:
+[U-Net](using_unet.ipynb) \
+[Siam U-Net](using_siam_unet.ipynb)
 
 ## Optional training features (2D U-Net, `bio_image_unet.unet`)
 All are off by default. Full reference with examples: [docs/training_options.md](docs/training_options.md);
